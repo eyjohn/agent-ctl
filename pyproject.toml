@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-ctl"
+version = "0.1.0"
+description = "Standalone CLI for managing Antigravity conversations and stateless model calls via the LS hub."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.1",
+]
+
+[project.scripts]
+agent-ctl = "agent_ctl.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_ctl", "src/agent_ls"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
