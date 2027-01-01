@@ -21,6 +21,7 @@ Create a new conversation (optionally send a prompt and apply `--title` after se
 ```bash
 agent-ctl new --workspace /path/repo --title "Auth investigation"
 agent-ctl new --workspace /path/repo --title "Auth investigation" --wait "Inspect failing auth tests"
+agent-ctl new --agent adversarial-reviewer --model claude-opus-5-5-high --title "Design review" --wait "Critique this design"
 ```
 
 ### `send [prompt]`
@@ -29,7 +30,7 @@ Send a prompt to an existing or new conversation (`-` or stdin accepted):
 agent-ctl send --workspace /path/repo "Investigate failing auth tests"
 agent-ctl send --conversation <conversation_id> --wait "Apply the fix and run pytest"
 agent-ctl send --conversation <conversation_id> --system --sender bot --title "Note" "Context update"
-echo "Review API schema" | agent-ctl send --workspace /path/repo --model flash --wait --json
+echo "Review API schema" | agent-ctl send --workspace /path/repo --agent reviewer --model claude-opus-5-5-high --wait --json
 ```
 
 ### `watch <conversation_id>`
@@ -50,23 +51,32 @@ agent-ctl list --running
 agent-ctl list --limit 0 --json
 ```
 
-### `rename`, `archive`, `unarchive`, `cancel`, `models`
+### `rename`, `archive`, `unarchive`, `cancel`, `models`, `agents`
 ```bash
 agent-ctl rename <conversation_id> "New title"
 agent-ctl archive <conversation_id>
 agent-ctl unarchive <conversation_id>
 agent-ctl cancel <conversation_id>
 agent-ctl models
+agent-ctl agents
+agent-ctl agents --workspace /path/repo --json
 ```
 
 ### `call [prompt]`
 Stateless one-shot model call without a conversation (`GetModelResponse`):
 ```bash
 agent-ctl call --model flash "Summarize this text"
+agent-ctl call --agent reviewer --model claude-opus-5-5-high "Critique this plan"
 agent-ctl call --attach image.png "Describe this image"
 agent-ctl call --tools @tools.json --tool-name get_weather --json "Weather in Tokyo?"
 echo "Extract JSON keys" | agent-ctl call --system "Return JSON only" --thinking-level LOW --json
 ```
+
+## Custom Agents (`--agent`)
+- Discovers `<name>.md` files by precedence: workspace ancestor `.agents/agents/` (plus `.agent/`, `_agents/`, `_agent/` and their `plugins/*/agents/`) → `~/.gemini/config/agents/` → `~/.gemini/config/plugins/*/agents/`.
+- Also accepts a direct `.md` path (e.g. `./my-agent.md`).
+- For `call`, the agent body is passed as the system prompt (combined with `--system` if both are set).
+- For `new`/`send`, the agent body is prepended in `<agent_instructions name="...">...</agent_instructions>` (not supported with `--system`).
 
 ## Common Flags
 - `--hub-config PATH`: Override LS hub lockfile (`hub_*.json`) or daemon dir (default: newest live `~/.gemini/*/daemon/hub_*.json`).

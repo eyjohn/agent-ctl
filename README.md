@@ -1,12 +1,15 @@
 # agent-ctl
 
-Standalone CLI and Connect-RPC client for managing Antigravity conversations across workspaces and running stateless one-shot model calls (`GetModelResponse`) against the local Antigravity Language Server hub.
+Standalone Go CLI (zero external dependencies) and Connect-RPC client for managing Antigravity conversations across workspaces and running stateless one-shot model calls (`GetModelResponse`) against the local Antigravity Language Server hub.
 
-## Install
+## Build & Install
 
 ```bash
-uv tool install --editable .
+make build
+make install
 ```
+
+`make install` builds `bin/agent-ctl` and installs it to `~/.local/bin/agent-ctl`.
 
 Link the Antigravity skill globally:
 
@@ -21,8 +24,8 @@ By default, `agent-ctl` globs `~/.gemini/*/daemon/hub_*.json` and connects to th
 ## Development
 
 ```bash
-uv run ruff format .
-uv run ruff check .
-uv run mypy src tests
-uv run pytest -q
+gofmt -l .
+make vet
+make test
+make test-e2e   # runs live E2E suite against running Antigravity LS Hub
 ```

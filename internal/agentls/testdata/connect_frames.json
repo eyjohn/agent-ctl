@@ -1,0 +1,219 @@
+{
+  "cases": [
+    {
+      "chunks_b64": [
+        "AAAAACZ7InVwZGF0ZXMiOiB7ImEiOiB7InN1bW1hcnkiOiAiT25lIn19fQ=="
+      ],
+      "name": "raw_json_single",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 0,
+              "payload": {
+                "updates": {
+                  "a": {
+                    "summary": "One"
+                  }
+                }
+              }
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AQAAAEAfiwgAAAAAAAIDq1YqLUhJLEktVrJSqFZKApPJ+aV5JUCWkY6CUnFpbm5iUSWQpxRSnq9UW1sLAFnlyCUyAAAA"
+      ],
+      "name": "gzip_json_single",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 1,
+              "payload": {
+                "updates": {
+                  "b": {
+                    "count": 2,
+                    "summary": "Two"
+                  }
+                }
+              }
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AgAAAAA="
+      ],
+      "name": "end_stream_empty",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 2,
+              "payload": {}
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AgAAADF7ImVycm9yIjogeyJjb2RlIjogInVua25vd24iLCAibWVzc2FnZSI6ICJib29tIn19"
+      ],
+      "name": "end_stream_error",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 2,
+              "payload": {
+                "error": {
+                  "code": "unknown",
+                  "message": "boom"
+                }
+              }
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AAAAACZ7InVwZGF0ZXMiOiB7ImEiOiB7InN1bW1hcnkiOiAiT25lIn19fQEAAABAH4sIAAAAAAACA6tWKi1ISSxJLVayUqhWSgKTyfmleSVAlpGOglJxaW5uYlElkKcUUp6vVFtbCwBZ5cglMgAAAAIAAAAxeyJlcnJvciI6IHsiY29kZSI6ICJ1bmtub3duIiwgIm1lc3NhZ2UiOiAiYm9vbSJ9fQ=="
+      ],
+      "name": "multi_frame_single_chunk",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 0,
+              "payload": {
+                "updates": {
+                  "a": {
+                    "summary": "One"
+                  }
+                }
+              }
+            },
+            {
+              "flags": 1,
+              "payload": {
+                "updates": {
+                  "b": {
+                    "count": 2,
+                    "summary": "Two"
+                  }
+                }
+              }
+            },
+            {
+              "flags": 2,
+              "payload": {
+                "error": {
+                  "code": "unknown",
+                  "message": "boom"
+                }
+              }
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AAAAACZ7InVwZGF0ZXMiOiB7ImEiOiB7InN1bW1hcnkiOiAiT25lIn19fQEAAA==",
+        "AEAfiwgAAAAAAAIDq1YqLUhJLEktVrJSqFZKApPJ+aV5JUCWkY6CUnFpbm5iUSWQpxRSnq9UW1sLAFnlyCUyAAAAAgAAADF7ImVycm9yIjogeyJjb2RlIjogInVua25vd24iLCAibWVzc2FnZSI6ICJib29tIn19"
+      ],
+      "name": "multi_frame_split_chunk",
+      "results": [
+        {
+          "frames": [
+            {
+              "flags": 0,
+              "payload": {
+                "updates": {
+                  "a": {
+                    "summary": "One"
+                  }
+                }
+              }
+            }
+          ],
+          "remaining_b64": "AQAA"
+        },
+        {
+          "frames": [
+            {
+              "flags": 1,
+              "payload": {
+                "updates": {
+                  "b": {
+                    "count": 2,
+                    "summary": "Two"
+                  }
+                }
+              }
+            },
+            {
+              "flags": 2,
+              "payload": {
+                "error": {
+                  "code": "unknown",
+                  "message": "boom"
+                }
+              }
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    },
+    {
+      "chunks_b64": [
+        "AAA=",
+        "AAAmeyI=",
+        "dXBkYXRlcyI6IHsiYSI6IHsic3VtbWFyeSI6ICJPbmUifX19AgAAAAA="
+      ],
+      "name": "partial_header_then_body",
+      "results": [
+        {
+          "frames": [],
+          "remaining_b64": "AAA="
+        },
+        {
+          "frames": [],
+          "remaining_b64": "AAAAACZ7Ig=="
+        },
+        {
+          "frames": [
+            {
+              "flags": 0,
+              "payload": {
+                "updates": {
+                  "a": {
+                    "summary": "One"
+                  }
+                }
+              }
+            },
+            {
+              "flags": 2,
+              "payload": {}
+            }
+          ],
+          "remaining_b64": ""
+        }
+      ]
+    }
+  ]
+}
