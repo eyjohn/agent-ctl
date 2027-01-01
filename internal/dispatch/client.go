@@ -133,10 +133,11 @@ type ListOptions struct {
 
 // StreamOptions configures StreamCascade behavior.
 type StreamOptions struct {
-	OnReady     func() error
-	SeedInitial bool
-	ExpectRun   bool
-	Timeout     time.Duration
+	OnReady       func() error
+	SeedInitial   bool
+	ExpectRun     bool
+	WaitFullyIdle bool
+	Timeout       time.Duration
 }
 
 // SendMessageOptions configures SendMessage.
@@ -476,6 +477,7 @@ func (c *Client) StreamCascade(ctx context.Context, cascadeID string, opts Strea
 	readyFired := false
 	sawRunning := opts.ExpectRun && opts.OnReady == nil
 	currentStatus := ""
+	fullyIdle := false
 
 	subscriberID := "agent-ctl-" + agentls.NewUUIDv4()
 
@@ -493,9 +495,16 @@ func (c *Client) StreamCascade(ctx context.Context, cascadeID string, opts Strea
 		}
 		rawStatus := strField(update, "status")
 		hasStatus := rawStatus != ""
+		if rawFI, ok := update["fullyIdle"].(bool); ok {
+			fullyIdle = rawFI
+		} else if hasStatus {
+			fullyIdle = false
+		}
 		if hasStatus {
 			currentStatus = rawStatus
 			if agentls.IsRunningCascadeStatus(currentStatus) {
+				sawRunning = true
+			} else if opts.WaitFullyIdle && !fullyIdle {
 				sawRunning = true
 			}
 		}
@@ -676,7 +685,11 @@ func (c *Client) StreamCascade(ctx context.Context, cascadeID string, opts Strea
 			return errStopStream
 		}
 
-		if sawRunning && hasStatus && !agentls.IsRunningCascadeStatus(currentStatus) {
+		idleDone := hasStatus && !agentls.IsRunningCascadeStatus(currentStatus)
+		if opts.WaitFullyIdle {
+			idleDone = idleDone && fullyIdle
+		}
+		if sawRunning && idleDone {
 			if err := emit(StreamChunk{
 				Kind:      "status",
 				CascadeID: cascadeID,

@@ -188,6 +188,7 @@ type streamFlags struct {
 	thinking          bool
 	noTools           bool
 	cancelOnInterrupt bool
+	fullyIdle         bool
 }
 
 type commonFlags struct {
@@ -200,6 +201,7 @@ func addStreamFlags(fs *flag.FlagSet, sf *streamFlags) {
 	fs.BoolVar(&sf.thinking, "thinking", false, "Stream model thinking deltas to stderr")
 	fs.BoolVar(&sf.noTools, "no-tools", false, "Suppress tool progress lines on stderr")
 	fs.BoolVar(&sf.cancelOnInterrupt, "cancel-on-interrupt", false, "Cancel the active run if interrupted with Ctrl-C")
+	fs.BoolVar(&sf.fullyIdle, "fully-idle", false, "Wait until all non-daemon background tasks and subagents finish (fullyIdle=true)")
 }
 
 func addCommonFlags(fs *flag.FlagSet, cf *commonFlags) {
@@ -344,6 +346,9 @@ func (r *runner) streamAndPrint(
 	sawWaiting := false
 	wroteStdout := false
 	lastWasThought := false
+	if sf.fullyIdle {
+		streamOpts.WaitFullyIdle = true
+	}
 
 	err := client.StreamCascade(ctx, conversationID, streamOpts, func(chunk dispatch.StreamChunk) error {
 		if jsonMode {

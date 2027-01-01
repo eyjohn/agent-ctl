@@ -385,3 +385,73 @@ func TestListCascadesTieBreakerAndPercentDecodedURI(t *testing.T) {
 		t.Fatalf("unexpected sorted items: %#v", items)
 	}
 }
+
+func TestStreamCascadeWaitFullyIdle(t *testing.T) {
+	frames := []map[string]any{
+		// Initial idle snapshot before OnReady.
+		{"status": "CASCADE_RUN_STATUS_IDLE", "fullyIdle": true},
+		// Turn 1 starts, dispatches background task, goes IDLE with fullyIdle omitted (protojson false).
+		{"status": "CASCADE_RUN_STATUS_RUNNING"},
+		{
+			"status": "CASCADE_RUN_STATUS_IDLE",
+			"mainTrajectoryUpdate": map[string]any{
+				"stepsUpdate": map[string]any{
+					"indices": []any{0},
+					"steps": []any{
+						map[string]any{
+							"type":            "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+							"status":          "CORTEX_STEP_STATUS_DONE",
+							"plannerResponse": map[string]any{"response": "Waiting on leaves"},
+						},
+					},
+				},
+			},
+		},
+		// Background task completes -> turn 2 runs and finishes with fullyIdle=true.
+		{"status": "CASCADE_RUN_STATUS_RUNNING"},
+		{
+			"status":    "CASCADE_RUN_STATUS_IDLE",
+			"fullyIdle": true,
+			"mainTrajectoryUpdate": map[string]any{
+				"stepsUpdate": map[string]any{
+					"indices": []any{1},
+					"steps": []any{
+						map[string]any{
+							"type":            "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+							"status":          "CORTEX_STEP_STATUS_DONE",
+							"plannerResponse": map[string]any{"response": "Final synthesis"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	ls := agentls.NewClient(agentls.ClientOptions{
+		CallStream: func(_ context.Context, _ string, _ any, onFrame func(agentls.ConnectFrame) error) error {
+			for _, f := range frames {
+				if err := onFrame(agentls.ConnectFrame{Payload: f}); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+
+	var chunks []StreamChunk
+	err := NewClientWithLS(ls).StreamCascade(context.Background(), "cid-fi", StreamOptions{
+		OnReady:       func() error { return nil },
+		SeedInitial:   false,
+		ExpectRun:     true,
+		WaitFullyIdle: true,
+	}, func(c StreamChunk) error {
+		chunks = append(chunks, c)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamCascade error: %v", err)
+	}
+	if len(chunks) != 3 || chunks[0].Delta != "Waiting on leaves" || chunks[1].Delta != "Final synthesis" || chunks[2].Status != "completed" {
+		t.Fatalf("unexpected chunks: %#v", chunks)
+	}
+}
