@@ -579,13 +579,22 @@ func (r *runner) cmdNew(args []string) int {
 	sigCtx, stop := r.notifyCtx(ctx)
 	defer stop()
 
+	onReady := func() error {
+		if err := sendFn(); err != nil {
+			return err
+		}
+		_, _ = applyTitle()
+		return nil
+	}
+
 	rc, err := r.streamAndPrint(sigCtx, client, conversationID, dispatch.StreamOptions{
-		OnReady:     sendFn,
+		OnReady:     onReady,
 		SeedInitial: false,
 		ExpectRun:   true,
 		Timeout:     timeoutDuration(sf.timeout),
 	}, sf, cf.jsonMode)
 	if err != nil {
+		_, _ = applyTitle()
 		return r.handleStreamError(err, sigCtx, client, conversationID, sf)
 	}
 	if _, err := applyTitle(); err != nil {
