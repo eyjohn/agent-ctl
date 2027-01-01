@@ -474,7 +474,7 @@ func (c *Client) StreamCascade(ctx context.Context, cascadeID string, opts Strea
 
 	seeded := !opts.SeedInitial
 	readyFired := false
-	sawRunning := opts.ExpectRun
+	sawRunning := opts.ExpectRun && opts.OnReady == nil
 	currentStatus := ""
 
 	subscriberID := "agent-ctl-" + agentls.NewUUIDv4()

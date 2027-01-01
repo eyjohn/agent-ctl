@@ -107,10 +107,14 @@ func collectPluginAgents(pluginsDir string, seen map[string]struct{}, out *[]Age
 		return entries[i].Name() < entries[j].Name()
 	})
 	for _, e := range entries {
+		pluginPath := filepath.Join(pluginsDir, e.Name())
 		if !e.IsDir() {
-			continue
+			info, err := os.Stat(pluginPath)
+			if err != nil || !info.IsDir() {
+				continue
+			}
 		}
-		collectAgentsFromDir(filepath.Join(pluginsDir, e.Name(), "agents"), seen, out)
+		collectAgentsFromDir(filepath.Join(pluginPath, "agents"), seen, out)
 	}
 }
 
