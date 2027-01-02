@@ -79,6 +79,8 @@ type LSClient interface {
 	StartCascade(ctx context.Context, projectID, modelEnum, cascadeID string) (string, error)
 	SendUserCascadeMessage(ctx context.Context, cascadeID string, items, media []map[string]any, modelEnum string) (map[string]any, error)
 	CancelCascadeInvocation(ctx context.Context, cascadeID string, killBackgroundTasks bool) (map[string]any, error)
+	ForceStopCascadeTree(ctx context.Context, conversationID string) (map[string]any, error)
+	ForkConversation(ctx context.Context, sourceCascadeID string, forkAtStep int) (map[string]any, error)
 	SendAgentMessage(ctx context.Context, recipient, content, senderID, displayTitle string) (map[string]any, error)
 	RenameCascade(ctx context.Context, cascadeID, title string) (map[string]any, error)
 	SetArchived(ctx context.Context, cascadeID string, archived bool) (map[string]any, error)
@@ -325,6 +327,41 @@ func (c *Client) SendAgentMessage(ctx context.Context, conversationID, content, 
 func (c *Client) Cancel(ctx context.Context, cascadeID string) error {
 	_, err := c.ls.CancelCascadeInvocation(ctx, cascadeID, true)
 	return err
+}
+
+// ForceStopTree stops a conversation and its descendant subagent tree.
+func (c *Client) ForceStopTree(ctx context.Context, conversationID string) ([]string, error) {
+	res, err := c.ls.ForceStopCascadeTree(ctx, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	stopped := make([]string, 0)
+	if rawIDs, ok := res["stoppedConversationIds"].([]any); ok {
+		for _, raw := range rawIDs {
+			if s, ok := raw.(string); ok && s != "" {
+				stopped = append(stopped, s)
+			}
+		}
+	} else if strSlice, ok := res["stoppedConversationIds"].([]string); ok {
+		for _, s := range strSlice {
+			if s != "" {
+				stopped = append(stopped, s)
+			}
+		}
+	}
+	return stopped, nil
+}
+
+// Fork forks an existing conversation at forkAtStep (or latest step when forkAtStep < 0).
+func (c *Client) Fork(ctx context.Context, sourceCascadeID string, forkAtStep int) (map[string]any, error) {
+	res, err := c.ls.ForkConversation(ctx, sourceCascadeID, forkAtStep)
+	if err != nil {
+		return nil, err
+	}
+	if strField(res, "newCascadeId") == "" {
+		return nil, errors.New("ForkConversation returned empty newCascadeId")
+	}
+	return res, nil
 }
 
 // Rename updates a conversation's title annotation and returns the trimmed title.

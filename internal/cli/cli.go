@@ -141,6 +141,8 @@ func Run(args []string, opts Options) int {
 		return r.cmdAgents(rest)
 	case "cancel":
 		return r.cmdCancel(rest)
+	case "fork":
+		return r.cmdFork(rest)
 	default:
 		r.printUsage(r.stderr)
 		fmt.Fprintf(r.stderr, "error: unknown command or flag: %s\n", sub)
@@ -164,7 +166,8 @@ func (r *runner) printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  call       Stateless one-shot model call without a conversation (GetModelResponse)")
 	fmt.Fprintln(w, "  models     List available models")
 	fmt.Fprintln(w, "  agents     List available custom agents")
-	fmt.Fprintln(w, "  cancel     Cancel a conversation's active run")
+	fmt.Fprintln(w, "  cancel     Cancel a conversation's active run (or tree with --tree)")
+	fmt.Fprintln(w, "  fork       Fork an existing conversation")
 }
 
 type stringSliceFlag []string
@@ -902,7 +905,9 @@ func (r *runner) cmdSetArchived(name string, archived bool, args []string) int {
 
 func (r *runner) cmdCancel(args []string) int {
 	fs := flag.NewFlagSet("cancel", flag.ContinueOnError)
+	var tree bool
 	var cf commonFlags
+	fs.BoolVar(&tree, "tree", false, "Force stop the conversation and its descendant subagent tree")
 	addCommonFlags(fs, &cf)
 
 	if code, ok := r.parseFlags(fs, args); !ok {
@@ -914,6 +919,24 @@ func (r *runner) cmdCancel(args []string) int {
 	conversationID := fs.Arg(0)
 
 	client := r.makeClient(cf.hubConfig)
+	if tree {
+		stopped, err := client.ForceStopTree(context.Background(), conversationID)
+		if err != nil {
+			return r.fail(err)
+		}
+		if cf.jsonMode {
+			emitJSON(r.stdout, map[string]any{
+				"type":                     "cancelled_tree",
+				"conversation_id":          conversationID,
+				"stopped_conversation_ids": stopped,
+			})
+		} else if len(stopped) == 0 {
+			fmt.Fprintf(r.stdout, "Force-stopped tree %s (0 conversations stopped)\n", conversationID)
+		} else {
+			fmt.Fprintf(r.stdout, "Force-stopped tree %s (%d stopped: %s)\n", conversationID, len(stopped), strings.Join(stopped, ", "))
+		}
+		return 0
+	}
 	if err := client.Cancel(context.Background(), conversationID); err != nil {
 		return r.fail(err)
 	}
@@ -925,6 +948,38 @@ func (r *runner) cmdCancel(args []string) int {
 	} else {
 		fmt.Fprintf(r.stdout, "Cancelled %s\n", conversationID)
 	}
+	return 0
+}
+
+func (r *runner) cmdFork(args []string) int {
+	fs := flag.NewFlagSet("fork", flag.ContinueOnError)
+	var step int
+	var cf commonFlags
+	fs.IntVar(&step, "step", -1, "Step index to fork at (-1 = latest step)")
+	addCommonFlags(fs, &cf)
+
+	if code, ok := r.parseFlags(fs, args); !ok {
+		return code
+	}
+	if fs.NArg() != 1 {
+		return r.usageError(fs, "conversation_id is required")
+	}
+	if step < -1 {
+		return r.usageError(fs, "--step must be >= -1")
+	}
+	conversationID := fs.Arg(0)
+
+	client := r.makeClient(cf.hubConfig)
+	res, err := client.Fork(context.Background(), conversationID, step)
+	if err != nil {
+		return r.fail(err)
+	}
+	if cf.jsonMode {
+		emitPrettyJSON(r.stdout, res)
+		return 0
+	}
+	newID, _ := res["newCascadeId"].(string)
+	fmt.Fprintln(r.stdout, newID)
 	return 0
 }
 

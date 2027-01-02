@@ -759,3 +759,135 @@ func TestCLIReorderFlagsBareDashAndStdinAndHubConfig(t *testing.T) {
 		t.Fatalf("send after -- failed: code=%d stderr=%q sentText=%q", code, errOut, sentText)
 	}
 }
+
+func TestCLICancelTree(t *testing.T) {
+	var calls []rpcCall
+	client := newTestClient(func(_ context.Context, method string, payload map[string]any) (map[string]any, error) {
+		calls = append(calls, rpcCall{method: method, payload: payload})
+		if method == "ForceStopCascadeTree" {
+			return map[string]any{"stoppedConversationIds": []any{"c-root", "c-child"}}, nil
+		}
+		return map[string]any{}, nil
+	}, nil)
+
+	code, out, errOut := runTestCLI(t, []string{"cancel", "--tree", "c-root"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" {
+		t.Fatalf("cancel --tree failed: code=%d stderr=%q", code, errOut)
+	}
+	if !strings.Contains(out, "c-root, c-child") {
+		t.Fatalf("cancel --tree out = %q", out)
+	}
+	if calls[0].method != "ForceStopCascadeTree" || calls[0].payload["conversationId"] != "c-root" {
+		t.Fatalf("calls[0] = %#v", calls[0])
+	}
+
+	code, out, errOut = runTestCLI(t, []string{"cancel", "c-root", "--tree", "--json"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" {
+		t.Fatalf("cancel --tree --json failed: code=%d stderr=%q", code, errOut)
+	}
+	var res map[string]any
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("unmarshal json: %v\nout=%q", err, out)
+	}
+	if res["conversation_id"] != "c-root" {
+		t.Fatalf("res = %#v", res)
+	}
+	stopped := res["stopped_conversation_ids"].([]any)
+	if len(stopped) != 2 || stopped[0] != "c-root" || stopped[1] != "c-child" {
+		t.Fatalf("stopped_conversation_ids = %#v", stopped)
+	}
+
+	// Without --tree, regular CancelCascadeInvocation is used.
+	code, _, errOut = runTestCLI(t, []string{"cancel", "c-single"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" {
+		t.Fatalf("cancel failed: code=%d stderr=%q", code, errOut)
+	}
+	if calls[2].method != "CancelCascadeInvocation" || calls[2].payload["cascadeId"] != "c-single" {
+		t.Fatalf("calls[2] = %#v", calls[2])
+	}
+}
+
+func TestCLIFork(t *testing.T) {
+	var calls []rpcCall
+	returnEmpty := false
+	client := newTestClient(func(_ context.Context, method string, payload map[string]any) (map[string]any, error) {
+		calls = append(calls, rpcCall{method: method, payload: payload})
+		if returnEmpty {
+			return map[string]any{}, nil
+		}
+		step := 12
+		if v, ok := payload["forkAtStepIndex"]; ok {
+			step = int(v.(float64))
+		}
+		return map[string]any{
+			"newCascadeId":      "c-forked",
+			"forkedAtStepIndex": step,
+		}, nil
+	}, nil)
+
+	// 1. Default (latest step, no forkAtStepIndex)
+	code, out, errOut := runTestCLI(t, []string{"fork", "c-src"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" || strings.TrimSpace(out) != "c-forked" {
+		t.Fatalf("fork default: code=%d out=%q stderr=%q", code, out, errOut)
+	}
+	if calls[0].method != "ForkConversation" || calls[0].payload["sourceCascadeId"] != "c-src" {
+		t.Fatalf("calls[0] = %#v", calls[0])
+	}
+	if _, ok := calls[0].payload["forkAtStepIndex"]; ok {
+		t.Fatalf("unexpected forkAtStepIndex in default fork: %#v", calls[0].payload)
+	}
+
+	// 2. Explicit --step 0 with --json
+	code, out, errOut = runTestCLI(t, []string{"fork", "--step", "0", "c-src", "--json"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" {
+		t.Fatalf("fork --step 0 --json: code=%d stderr=%q", code, errOut)
+	}
+	if calls[1].payload["forkAtStepIndex"] != float64(0) {
+		t.Fatalf("calls[1] payload = %#v", calls[1].payload)
+	}
+	var res map[string]any
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("unmarshal json: %v\nout=%q", err, out)
+	}
+	if res["newCascadeId"] != "c-forked" || res["forkedAtStepIndex"] != float64(0) {
+		t.Fatalf("res = %#v", res)
+	}
+
+	// 3. Explicit --step 7
+	code, out, errOut = runTestCLI(t, []string{"fork", "c-src", "--step", "7"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 0 || errOut != "" || strings.TrimSpace(out) != "c-forked" {
+		t.Fatalf("fork --step 7: code=%d out=%q stderr=%q", code, out, errOut)
+	}
+	if calls[2].payload["forkAtStepIndex"] != float64(7) {
+		t.Fatalf("calls[2] payload = %#v", calls[2].payload)
+	}
+
+	// 4. Invalid --step < -1 -> usage error (code 2)
+	code, _, errOut = runTestCLI(t, []string{"fork", "--step", "-2", "c-src"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 2 || !strings.Contains(errOut, "--step must be >= -1") {
+		t.Fatalf("fork --step -2: code=%d stderr=%q", code, errOut)
+	}
+
+	// 5. Empty newCascadeId -> error (code 1)
+	returnEmpty = true
+	code, _, errOut = runTestCLI(t, []string{"fork", "c-src"}, Options{
+		NewClient: func(string) *dispatch.Client { return client },
+	})
+	if code != 1 || !strings.Contains(errOut, "newCascadeId") {
+		t.Fatalf("fork empty newCascadeId: code=%d stderr=%q", code, errOut)
+	}
+}

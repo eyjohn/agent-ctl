@@ -440,6 +440,63 @@ func TestAddedRPCsAndDefaults(t *testing.T) {
 	}
 }
 
+func TestForceStopTreeAndForkRPCs(t *testing.T) {
+	type callRecord struct {
+		method  string
+		payload map[string]any
+	}
+	var calls []callRecord
+	client := NewClient(ClientOptions{
+		CallUnary: func(ctx context.Context, method string, payload any) (map[string]any, error) {
+			raw, _ := json.Marshal(payload)
+			var m map[string]any
+			_ = json.Unmarshal(raw, &m)
+			calls = append(calls, callRecord{method: method, payload: m})
+			if method == "ForceStopCascadeTree" {
+				return map[string]any{"stoppedConversationIds": []any{"c-1", "c-2"}}, nil
+			}
+			if method == "ForkConversation" {
+				return map[string]any{"newCascadeId": "c-fork", "forkedAtStepIndex": 3}, nil
+			}
+			return map[string]any{}, nil
+		},
+	})
+
+	stopRes, err := client.ForceStopCascadeTree(context.Background(), "c-1")
+	if err != nil {
+		t.Fatalf("ForceStopCascadeTree error: %v", err)
+	}
+	if got := stopRes["stoppedConversationIds"].([]any); len(got) != 2 {
+		t.Fatalf("stoppedConversationIds = %#v", got)
+	}
+
+	if _, err := client.ForkConversation(context.Background(), "c-1", -1); err != nil {
+		t.Fatalf("ForkConversation(-1) error: %v", err)
+	}
+	if _, err := client.ForkConversation(context.Background(), "c-1", 0); err != nil {
+		t.Fatalf("ForkConversation(0) error: %v", err)
+	}
+	if _, err := client.ForkConversation(context.Background(), "c-1", 5); err != nil {
+		t.Fatalf("ForkConversation(5) error: %v", err)
+	}
+
+	if calls[0].method != "ForceStopCascadeTree" || calls[0].payload["conversationId"] != "c-1" {
+		t.Fatalf("call[0] = %#v", calls[0])
+	}
+	if calls[1].method != "ForkConversation" || calls[1].payload["sourceCascadeId"] != "c-1" {
+		t.Fatalf("call[1] = %#v", calls[1])
+	}
+	if _, hasStep := calls[1].payload["forkAtStepIndex"]; hasStep {
+		t.Fatalf("ForkConversation(-1) unexpectedly included forkAtStepIndex: %#v", calls[1].payload)
+	}
+	if calls[2].payload["forkAtStepIndex"] != float64(0) {
+		t.Fatalf("ForkConversation(0) payload = %#v", calls[2].payload)
+	}
+	if calls[3].payload["forkAtStepIndex"] != float64(5) {
+		t.Fatalf("ForkConversation(5) payload = %#v", calls[3].payload)
+	}
+}
+
 func TestLiveHubSmoke(t *testing.T) {
 	if os.Getenv("AGENT_LS_LIVE_SMOKE") != "1" {
 		t.Skip("set AGENT_LS_LIVE_SMOKE=1 to run live Hub read-only smoke test")

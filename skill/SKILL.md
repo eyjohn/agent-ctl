@@ -51,12 +51,15 @@ agent-ctl list --running
 agent-ctl list --limit 0 --json
 ```
 
-### `rename`, `archive`, `unarchive`, `cancel`, `models`, `agents`
+### `rename`, `archive`, `unarchive`, `cancel`, `fork`, `models`, `agents`
 ```bash
 agent-ctl rename <conversation_id> "New title"
 agent-ctl archive <conversation_id>
 agent-ctl unarchive <conversation_id>
 agent-ctl cancel <conversation_id>
+agent-ctl cancel --tree <conversation_id>
+agent-ctl fork <conversation_id>
+agent-ctl fork --step 4 <conversation_id>
 agent-ctl models
 agent-ctl agents
 agent-ctl agents --workspace /path/repo --json

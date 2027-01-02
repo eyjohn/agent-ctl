@@ -502,6 +502,22 @@ func (c *Client) CancelCascadeInvocation(ctx context.Context, cascadeID string, 
 	})
 }
 
+func (c *Client) ForceStopCascadeTree(ctx context.Context, conversationID string) (map[string]any, error) {
+	return c.CallUnary(ctx, "ForceStopCascadeTree", map[string]any{
+		"conversationId": conversationID,
+	})
+}
+
+func (c *Client) ForkConversation(ctx context.Context, sourceCascadeID string, forkAtStep int) (map[string]any, error) {
+	payload := map[string]any{
+		"sourceCascadeId": sourceCascadeID,
+	}
+	if forkAtStep >= 0 {
+		payload["forkAtStepIndex"] = forkAtStep
+	}
+	return c.CallUnary(ctx, "ForkConversation", payload)
+}
+
 func (c *Client) UpdateConversationAnnotations(ctx context.Context, cascadeID string, annotations map[string]any, merge bool) (map[string]any, error) {
 	return c.CallUnary(ctx, "UpdateConversationAnnotations", map[string]any{
 		"cascadeId":        cascadeID,
